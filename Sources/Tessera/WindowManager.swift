@@ -39,6 +39,11 @@ final class WindowManager {
     private var dragTimer: Timer?
     private var dragged: CGWindowID?
     private var started = false
+    private var animation: Timer?
+    /// Apps whose AXEnhancedUserInterface was switched off for the current move, to switch back on.
+    private var enhancedUI: [AXUIElement] = []
+    private static let enhancedUIKey = "AXEnhancedUserInterface"
+    private static let animationDuration = 0.18
 
     var onChange: (() -> Void)?
     var tiledCount: Int { windows.keys.filter { !floating.contains($0) }.count }
@@ -142,7 +147,7 @@ final class WindowManager {
         switch notification {
         case kAXWindowMovedNotification, kAXWindowResizedNotification:
             // Only a move with the mouse button down is the user's; the rest are our own.
-            guard NSEvent.pressedMouseButtons & 1 == 1, settings.config.enabled,
+            guard animation == nil, NSEvent.pressedMouseButtons & 1 == 1, settings.config.enabled,
                   let id = element.windowID, windows[id] != nil, !floating.contains(id) else { return }
             beginDrag(id)
         case kAXWindowCreatedNotification:
@@ -170,6 +175,7 @@ final class WindowManager {
             AXUIElementSetMessagingTimeout(appElement, 0.3)   // never hang on a frozen app
             for window in appElement.elements(kAXWindowsAttribute) {
                 guard let id = window.windowID, onScreen.contains(id), window.isTileable else { continue }
+                AXUIElementSetMessagingTimeout(window, 0.3)
                 found[id] = Win(id: id, element: window, pid: pid)
             }
         }
@@ -232,17 +238,56 @@ final class WindowManager {
     }
 
     private func apply() {
+        stopAnimation()
+        var moves: [(element: AXUIElement, pid: pid_t, from: CGRect, to: CGRect)] = []
         for arrangement in arrangements() {
             for (win, target) in zip(arrangement.wins, arrangement.frames) {
-                if let current = win.element.frame, current.isClose(to: target) {
-                    lastFrames[win.id] = target
-                    continue
-                }
-                win.element.setFrame(target)
                 lastFrames[win.id] = target
+                guard let current = win.element.frame else { win.element.setFrame(target); continue }
+                if !current.isClose(to: target) { moves.append((win.element, win.pid, current, target)) }
             }
         }
+        guard !moves.isEmpty else { return }
+
+        // With AXEnhancedUserInterface on (VoiceOver, some apps), an app animates every frame
+        // change itself: slow and jerky. Off while windows move, back on afterwards.
+        for pid in Set(moves.map(\.pid)) {
+            let app = AXUIElementCreateApplication(pid)
+            if app.bool(Self.enhancedUIKey) == true {
+                app.setBool(Self.enhancedUIKey, false)
+                enhancedUI.append(app)
+            }
+        }
+
+        guard settings.animate else {
+            for m in moves { m.element.setFrame(m.to) }
+            stopAnimation()
+            return
+        }
+        // Progress follows the clock, so a slow app drops steps instead of slowing everything down.
+        let start = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            let t = min((CACurrentMediaTime() - start) / Self.animationDuration, 1)
+            let eased = 1 - pow(1 - t, 3)   // ease-out cubic
+            for m in moves {
+                if t < 1 { m.element.setFrame(m.from.interpolated(to: m.to, eased), quick: true) }
+                else { m.element.setFrame(m.to) }
+            }
+            if t >= 1 { self?.stopAnimation() }
+        }
+        RunLoop.main.add(timer, forMode: .common)   // keep animating while a menu is open
+        animation = timer
     }
+
+    /// Cancels a running animation (windows stay where it left them) and restores app settings.
+    private func stopAnimation() {
+        animation?.invalidate()
+        animation = nil
+        for app in enhancedUI { app.setBool(Self.enhancedUIKey, true) }
+        enhancedUI = []
+    }
+
+    func toggleAnimate() { settings.animate.toggle() }
 
     // MARK: Mouse: drag to swap, drag an edge to resize
 
@@ -295,9 +340,9 @@ final class WindowManager {
         guard abs(length - before) > 4 else { return }   // dragged across the other axis
 
         let slot = min(index, a.tiles - 1)
-        let primarySide = slot == 0 || (layout == .grid && a.tiles == 4 && slot == 3)
-        // Beside the primary, Columns shares the rest between several windows.
-        if !primarySide && layout == .columns && a.tiles > 2 { return }
+        let primarySide = LayoutEngine.isPrimarySide(layout: layout, tiles: a.tiles, slot: slot)
+        // Beside the primary, Columns (and Grid at 5+) share the rest between several windows.
+        if !primarySide && ((layout == .columns && a.tiles > 2) || (layout == .grid && a.tiles >= 5)) { return }
 
         let gap = CGFloat(settings.config.gap)
         let total = (horizontal ? a.screen.usable.width : a.screen.usable.height) - gap
@@ -416,7 +461,7 @@ final class WindowManager {
         guard settings.config.enabled, let (a, index) = locateFocused(), a.tiles > 1 else { return }
         let layout = settings.layout(for: a.screen.uuid)
         let slot = min(index, a.tiles - 1)
-        let primarySide = slot == 0 || (layout == .grid && a.tiles == 4 && slot == 3)
+        let primarySide = LayoutEngine.isPrimarySide(layout: layout, tiles: a.tiles, slot: slot)
         setRatio(CGFloat(settings.ratio(for: a.screen.uuid)) + (primarySide ? delta : -delta), on: a.screen.uuid)
         refresh()
     }
@@ -490,6 +535,12 @@ final class WindowManager {
 
 private extension CGRect {
     var area: CGFloat { isNull ? 0 : width * height }
+
+    func interpolated(to other: CGRect, _ t: CGFloat) -> CGRect {
+        CGRect(x: minX + (other.minX - minX) * t, y: minY + (other.minY - minY) * t,
+               width: width + (other.width - width) * t, height: height + (other.height - height) * t)
+            .integral
+    }
 
     func isClose(to other: CGRect, tolerance: CGFloat = 2) -> Bool {
         abs(minX - other.minX) <= tolerance && abs(minY - other.minY) <= tolerance

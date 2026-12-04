@@ -8,7 +8,7 @@ final class LayoutEngineTests: XCTestCase {
     func testCountsAndBounds() {
         for rect in [landscape, portrait] {
             for layout in Layout.allCases {
-                for n in 0...6 {
+                for n in 0...8 {
                     let frames = LayoutEngine.frames(layout: layout, count: n, in: rect, ratio: 0.6, gap: 8)
                     XCTAssertEqual(frames.count, min(n, LayoutEngine.maxTiles))
                     for f in frames {
@@ -24,7 +24,7 @@ final class LayoutEngineTests: XCTestCase {
     func testTilesNeverOverlap() {
         for rect in [landscape, portrait] {
             for layout in Layout.allCases {
-                for n in 2...4 {
+                for n in 2...6 {
                     let frames = LayoutEngine.frames(layout: layout, count: n, in: rect, gap: 8)
                     for i in 0..<frames.count {
                         for j in (i + 1)..<frames.count {
@@ -57,6 +57,16 @@ final class LayoutEngineTests: XCTestCase {
         let four = LayoutEngine.frames(layout: .grid, count: 4, in: landscape, gap: 0)
         XCTAssertEqual(four[3].minX, four[0].minX)                 // fourth sits under the primary
         XCTAssertEqual(four[3].minY, four[0].maxY)
+
+        let five = LayoutEngine.frames(layout: .grid, count: 5, in: landscape, gap: 0)
+        XCTAssertEqual(five[0].height, landscape.height)           // primary keeps full height
+        XCTAssertEqual(five[4].minX, five[1].minX)                 // 2x2 to its right
+        XCTAssertEqual(five[4].minY, five[1].maxY)
+
+        let six = LayoutEngine.frames(layout: .grid, count: 6, in: landscape, gap: 0)
+        XCTAssertEqual(six[5].minX, six[0].minX)                   // sixth sits under the primary
+        XCTAssertEqual(six[5].minY, six[0].maxY)
+        XCTAssertEqual(six[2].maxX, landscape.maxX)
     }
 
     func testRatioAppliesAndClamps() {

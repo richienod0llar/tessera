@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if AXIsProcessTrusted() {
             WindowManager.shared.start()
+            Guide.showOnce(shortcuts)
             return
         }
         // TESSERA_NO_PROMPT skips the system dialog, for launching in a smoke test.
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.trustTimer = nil
             WindowManager.shared.start()
             self?.menuBar.updateIcon()
+            Guide.showOnce(shortcuts)
         }
     }
 }

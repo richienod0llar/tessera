@@ -66,7 +66,7 @@ struct Shortcut {
             Shortcut(keys: "⌃⌥R", title: "Retile", key: kVK_ANSI_R, modifiers: base) { wm.refresh() },
             Shortcut(keys: "⌃⌥T", title: "Tiling on / off", key: kVK_ANSI_T, modifiers: base) { wm.toggleEnabled() },
         ]
-        let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4]
+        let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6]
         for (i, l) in Layout.allCases.enumerated() {
             list.append(Shortcut(keys: "⌃⌥⇧\(i + 1)", title: "\(l.title) layout", key: digits[i], modifiers: layout) {
                 wm.setLayout(l)

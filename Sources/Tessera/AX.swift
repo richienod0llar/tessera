@@ -41,9 +41,19 @@ extension AXUIElement {
         return CGRect(origin: origin, size: size)
     }
 
-    func setFrame(_ rect: CGRect) {
+    func setBool(_ name: String, _ value: Bool) {
+        _ = AXUIElementSetAttributeValue(self, name as CFString, value ? kCFBooleanTrue : kCFBooleanFalse)
+    }
+
+    /// `quick` skips the repeated resize, for the in-between steps of an animation.
+    func setFrame(_ rect: CGRect, quick: Bool = false) {
         var origin = rect.origin, size = rect.size
         guard let p = AXValueCreate(.cgPoint, &origin), let s = AXValueCreate(.cgSize, &size) else { return }
+        if quick {
+            _ = AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, p)
+            _ = AXUIElementSetAttributeValue(self, kAXSizeAttribute as CFString, s)
+            return
+        }
         // Size, position, size: the first resize can be clipped by the screen the
         // window is leaving, so it is repeated once the window is in place.
         _ = AXUIElementSetAttributeValue(self, kAXSizeAttribute as CFString, s)

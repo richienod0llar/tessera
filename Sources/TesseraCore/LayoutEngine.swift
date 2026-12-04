@@ -16,7 +16,7 @@ public enum Layout: String, CaseIterable, Codable, Sendable {
 /// Pure geometry: turns a screen rect and a window count into tile frames.
 /// Coordinates are top-left origin (y grows downwards), as the Accessibility API uses.
 public enum LayoutEngine {
-    public static let maxTiles = 4
+    public static let maxTiles = 6
     public static let ratioRange: ClosedRange<CGFloat> = 0.25...0.75
 
     /// Frames for `count` tiles, in order: index 0 is the primary tile.
@@ -49,6 +49,11 @@ public enum LayoutEngine {
         layout != .rows && !isPortrait(rect)
     }
 
+    /// True when tile `slot` sits on the primary side of the split, so growing it grows the ratio.
+    public static func isPrimarySide(layout: Layout, tiles: Int, slot: Int) -> Bool {
+        slot == 0 || (layout == .grid && (tiles == 4 || tiles == 6) && slot == tiles - 1)
+    }
+
     /// Layout in the unit square, landscape orientation.
     static func unitFrames(layout: Layout, count n: Int, ratio r: CGFloat) -> [CGRect] {
         if n == 1 { return [CGRect(x: 0, y: 0, width: 1, height: 1)] }
@@ -71,7 +76,9 @@ public enum LayoutEngine {
                 + (0..<n - 1).map { CGRect(x: r, y: CGFloat($0) * h, width: 1 - r, height: h) }
 
         case .grid:
-            // Each new window takes half of the newest space; four windows make a 2x2.
+            // Each new window takes half of the newest space; four make a 2x2. Five and six add a
+            // third column: the primary column keeps width r, the other two split the rest.
+            let m = r + (1 - r) / 2
             switch n {
             case 2:
                 return [CGRect(x: 0, y: 0, width: r, height: 1),
@@ -80,10 +87,23 @@ public enum LayoutEngine {
                 return [CGRect(x: 0, y: 0, width: r, height: 1),
                         CGRect(x: r, y: 0, width: 1 - r, height: 0.5),
                         CGRect(x: r, y: 0.5, width: 1 - r, height: 0.5)]
-            default:
+            case 4:
                 return [CGRect(x: 0, y: 0, width: r, height: 0.5),
                         CGRect(x: r, y: 0, width: 1 - r, height: 0.5),
                         CGRect(x: r, y: 0.5, width: 1 - r, height: 0.5),
+                        CGRect(x: 0, y: 0.5, width: r, height: 0.5)]
+            case 5:
+                return [CGRect(x: 0, y: 0, width: r, height: 1),
+                        CGRect(x: r, y: 0, width: m - r, height: 0.5),
+                        CGRect(x: m, y: 0, width: 1 - m, height: 0.5),
+                        CGRect(x: m, y: 0.5, width: 1 - m, height: 0.5),
+                        CGRect(x: r, y: 0.5, width: m - r, height: 0.5)]
+            default:
+                return [CGRect(x: 0, y: 0, width: r, height: 0.5),
+                        CGRect(x: r, y: 0, width: m - r, height: 0.5),
+                        CGRect(x: m, y: 0, width: 1 - m, height: 0.5),
+                        CGRect(x: m, y: 0.5, width: 1 - m, height: 0.5),
+                        CGRect(x: r, y: 0.5, width: m - r, height: 0.5),
                         CGRect(x: 0, y: 0.5, width: r, height: 0.5)]
             }
         }

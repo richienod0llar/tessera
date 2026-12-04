@@ -45,6 +45,12 @@ final class Settings {
         }
     }
 
+    /// Kept out of `config`: a new key there would fail to decode existing saved configs.
+    var animate: Bool {
+        get { UserDefaults.standard.object(forKey: "animate") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "animate") }
+    }
+
     func layout(for screen: String) -> Layout { config.screens[screen]?.layout ?? config.layout }
     func count(for screen: String) -> Int {
         min(max(config.screens[screen]?.count ?? config.count, 1), LayoutEngine.maxTiles)

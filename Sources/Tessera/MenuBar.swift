@@ -84,6 +84,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let gapItem = NSMenuItem(title: "Space between windows", action: nil, keyEquivalent: "")
         gapItem.submenu = gaps
         menu.addItem(gapItem)
+        menu.addItem(ActionItem("Animate windows", checked: settings.animate) { [wm] in wm.toggleAnimate() })
 
         if let app = NSWorkspace.shared.frontmostApplication, let bundle = app.bundleIdentifier,
            app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
@@ -104,6 +105,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let keysItem = NSMenuItem(title: "Shortcuts", action: nil, keyEquivalent: "")
         keysItem.submenu = keys
         menu.addItem(keysItem)
+        menu.addItem(ActionItem("Shortcut guide…") { [shortcuts] in Guide.show(shortcuts) })
 
         menu.addItem(.separator())
         let login = SMAppService.mainApp
