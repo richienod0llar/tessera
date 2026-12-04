@@ -115,3 +115,7 @@ Also remove Tessera from System Settings → General → Login Items if it's sti
 swift test             # run the layout tests
 scripts/build.sh run   # build and launch
 ```
+
+## License
+
+Tessera is released under the [MIT License](LICENSE).
