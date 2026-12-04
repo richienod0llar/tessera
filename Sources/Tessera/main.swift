@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBar!
@@ -15,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                       action: shortcuts[i].action)
         }
         menuBar.shortcuts = shortcuts
+        enableOpenAtLoginOnce()
 
         if AXIsProcessTrusted() {
             WindowManager.shared.start()
@@ -34,6 +36,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WindowManager.shared.start()
             self?.menuBar.updateIcon()
             Guide.showOnce(shortcuts)
+        }
+    }
+
+    /// Open at login is on by default, set once on the first launch from /Applications,
+    /// so turning it off in the menu sticks and a test build elsewhere doesn't claim the login item.
+    private func enableOpenAtLoginOnce() {
+        let key = "openAtLoginDefaultApplied"
+        guard !UserDefaults.standard.bool(forKey: key), Bundle.main.bundlePath.hasPrefix("/Applications/"),
+              ProcessInfo.processInfo.environment["TESSERA_NO_PROMPT"] == nil else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        do {
+            try SMAppService.mainApp.register()
+        } catch {
+            NSLog("Tessera: open at login failed: \(error.localizedDescription)")
         }
     }
 }
